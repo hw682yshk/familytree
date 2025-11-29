@@ -1,0 +1,558 @@
+// ==========================================================
+// داده‌های اولیه شجره‌نامه
+// NOTE: برای نمایش بصری بهتر، موقعیت‌ها (x, y) به صورت دستی تنظیم شده‌اند.
+// ==========================================================
+const treeData = {
+    id: "king_01",
+    name: "شاه سلیمان",
+    title: "بنیانگذار سلسله",
+    era: "عصر طلایی",
+    image: "https://cdn.pixabay.com/photo/2016/03/31/19/58/avatar-1294773_1280.png", // Placeholder - در نسخه نهایی باید با تصویر واقعی جایگزین شود
+    info: "بنیانگذار امپراتوری عظیم و آغازگر دوران صلح و شکوفایی. پادشاهی او به دلیل تدبیر و عدالت شهرت دارد.",
+    children: [
+        {
+            id: "prince_02",
+            name: "شاهزاده آریا",
+            title: "ولیعهد",
+            era: "دوران جوانی",
+            image: "https://cdn.pixabay.com/photo/2016/11/19/11/49/avatar-1839044_1280.png",
+            info: "پسر بزرگتر، شناخته شده به شجاعت در نبردهای مرزی. مورد علاقه ارتش بود.",
+            children: [
+                {
+                    id: "queen_04",
+                    name: "ملکه لیلا",
+                    title: "ملکه حامی هنر",
+                    era: "دوران شکوفایی فرهنگی",
+                    image: "https://cdn.pixabay.com/photo/2016/11/19/11/44/avatar-1839012_1280.png",
+                    info: "همسر شاهزاده آریا، حامی بزرگ هنرمندان و معماران. معماری شهر در زمان او به اوج رسید.",
+                    children: []
+                },
+                {
+                    id: "prince_05",
+                    name: "امیر بهمن",
+                    title: "ژنرال ارشد",
+                    era: "دوران جنگ",
+                    image: "https://cdn.pixabay.com/photo/2016/11/19/11/45/avatar-1839068_1280.png",
+                    info: "برادر کوچک‌تر، فرماندهی بخش نظامی امپراتوری را بر عهده داشت.",
+                    children: []
+                }
+            ]
+        },
+        {
+            id: "aunt_03",
+            name: "شاهدخت سارا",
+            title: "بانوی دیپلمات",
+            era: "دوران مذاکرات",
+            image: "https://cdn.pixabay.com/photo/2016/11/19/11/47/avatar-1839121_1280.png",
+            info: "خواهر شاه سلیمان. مسئولیت برقراری صلح با پادشاهی‌های همسایه را بر عهده داشت.",
+            children: [
+                {
+                    id: "child_06",
+                    name: "دانیال",
+                    title: "فرزند شاهدخت",
+                    era: "نسل جدید",
+                    image: "https://cdn.pixabay.com/photo/2016/03/31/19/58/avatar-1294773_1280.png",
+                    info: "پسر شاهدخت سارا، که در تجارت بین‌المللی تخصص دارد.",
+                    children: []
+                }
+            ]
+        }
+    ]
+};
+
+// ==========================================================
+// تنظیمات ابعاد و موسیقی
+// ==========================================================
+const NODE_WIDTH = 100;
+const NODE_HEIGHT = 110;
+const HORIZONTAL_GAP = 150; // فاصله بین خواهر و برادرها
+const VERTICAL_GAP = 180;   // فاصله بین نسل‌ها
+const ADMIN_MODE_KEY = '?admin=true';
+
+const treeContainer = document.getElementById('treeContainer');
+const modal = document.getElementById('detailsModal');
+const bgMusic = document.getElementById('bgMusic');
+const adminControls = document.getElementById('adminControls');
+let isDragging = false;
+let isScaling = false;
+let lastX;
+let lastY;
+let scale = 1.0;
+let isAdmin = window.location.search.includes(ADMIN_MODE_KEY);
+
+// ==========================================================
+// توابع کمکی برای رابط کاربری
+// ==========================================================
+
+function getNodeElement(nodeId) {
+    return document.getElementById('node-' + nodeId);
+}
+
+function openModal(nodeId) {
+    const nodeData = findNodeById(treeData, nodeId);
+    if (!nodeData) return;
+
+    document.getElementById('modalTitle').textContent = nodeData.name;
+    document.getElementById('modalImage').src = nodeData.image;
+    
+    let bodyHTML = `
+        <p><strong>سمت/مقام:</strong> ${nodeData.title || 'ذکر نشده'}</p>
+        <p><strong>دوره فعالیت:</strong> ${nodeData.era || 'نامعلوم'}</p>
+        <p><strong>توضیحات:</strong> ${nodeData.info || 'اطلاعاتی موجود نیست.'}</p>
+    `;
+
+    // نمایش دکمه‌های ادمین اگر در حالت ادمین هستیم
+    const adminActions = document.getElementById('modalAdminActions');
+    if (isAdmin) {
+        adminActions.style.display = 'block';
+        // ذخیره آیدی در یک عنصر برای دسترسی آسان‌تر در توابع ویرایش/حذف
+        adminActions.dataset.nodeId = nodeId;
+    } else {
+        adminActions.style.display = 'none';
+    }
+    
+    document.getElementById('modalBody').innerHTML = bodyHTML;
+    modal.style.display = "block";
+}
+
+function closeModal() {
+    modal.style.display = "none";
+}
+
+function findNodeById(data, id) {
+    if (data.id === id) return data;
+    if (data.children) {
+        for (const child of data.children) {
+            const found = findNodeById(child, id);
+            if (found) return found;
+        }
+    }
+    return null;
+}
+
+// ==========================================================
+// رندرینگ درخت
+// ==========================================================
+
+function renderTree(data, parentElement, parentX, parentY, depth = 0) {
+    // 1. ایجاد گره اصلی
+    const nodeDiv = document.createElement('div');
+    nodeDiv.id = 'node-' + data.id;
+    nodeDiv.className = 'node';
+    if (data.children && data.children.length > 0) {
+        nodeDiv.classList.add('has-children');
+    }
+    
+    // محاسبه موقعیت اولیه (فقط برای ریشه، موقعیت‌ها توسط تابع اصلی تنظیم می‌شوند)
+    if (parentX !== undefined && parentY !== undefined) {
+        nodeDiv.style.left = `${parentX}px`;
+        nodeDiv.style.top = `${parentY}px`;
+    }
+
+    nodeDiv.innerHTML = `
+        <div class="node-content" onclick="handleNodeClick('${data.id}')">
+            <div class="node-frame">
+                <img class="node-image" src="${data.image}" alt="${data.name}">
+            </div>
+            <span class="node-name">${data.name}</span>
+            ${data.children && data.children.length > 0 && isAdmin ? '<span class="info-icon">+</span>' : ''}
+        </div>
+        <div class="children-connector"></div>
+        <div class="children-wrapper">
+            ${data.children && data.children.length > 0 ? renderChildren(data.children, depth) : ''}
+        </div>
+    `;
+
+    parentElement.appendChild(nodeDiv);
+}
+
+function renderChildren(children, parentDepth) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'children';
+    
+    // ترسیم خط افقی اتصال خواهر و برادرها
+    const line = document.createElement('div');
+    line.className = 'children-line';
+    wrapper.appendChild(line);
+
+    const nodesContainer = document.createElement('div');
+    nodesContainer.style.display = 'flex';
+    nodesContainer.style.justifyContent = 'center';
+    
+    children.forEach(child => {
+        const childDiv = document.createElement('div');
+        childDiv.style.position = 'relative';
+        childDiv.style.margin = `0 ${HORIZONTAL_GAP / 3}px`; // فاصله نسبی
+        
+        // رندر کردن خود گره فرزند در داخل این دیو
+        const tempParent = document.createElement('div');
+        renderTree(child, tempParent, undefined, undefined, parentDepth + 1);
+        childDiv.appendChild(tempParent.firstChild); // اضافه کردن گره فرزند
+        
+        wrapper.appendChild(childDiv);
+    });
+
+    wrapper.style.maxWidth = `${children.length * (NODE_WIDTH + HORIZONTAL_GAP)}px`;
+    return wrapper;
+}
+
+function calculatePositions(data, x, y, depthMap, parentX = 0, parentY = 0) {
+    // برای سادگی، موقعیت‌ها را به صورت لایه به لایه (نسل به نسل) تنظیم می‌کنیم
+    if (!depthMap[depth]) {
+        depthMap[depth] = {
+            nodes: [],
+            currentX: -(data.children.length > 0 ? (data.children.length - 1) * HORIZONTAL_GAP / 2 : 0)
+        };
+    }
+
+    const depthData = depthMap[depth];
+    let currentX = depthData.currentX;
+
+    // اگر فرزند دارد، موقعیت فعلی را برای والد تنظیم می‌کند
+    if (parentX !== 0) {
+        x = parentX;
+        y = parentY + VERTICAL_GAP;
+    } else {
+        // ریشه
+        x = treeContainer.offsetWidth / 2;
+        y = 50; // فاصله از بالا
+    }
+    
+    data.style = { x: x, y: y };
+    depthData.nodes.push(data);
+    
+    // به‌روزرسانی مختصات برای نسل بعدی
+    if (data.children && data.children.length > 0) {
+        let totalChildrenWidth = (data.children.length - 1) * HORIZONTAL_GAP;
+        let startX = x - totalChildrenWidth / 2;
+
+        data.children.forEach((child, index) => {
+            const childX = startX + index * HORIZONTAL_GAP;
+            calculatePositions(child, childX, y, depthMap, x, y); // ارسال مختصات والد
+        });
+    }
+}
+
+function drawTree() {
+    // پاک کردن محتویات قبلی
+    treeContainer.innerHTML = '';
+    
+    // 1. محاسبه موقعیت‌ها (این بخش پیچیده‌ترین قسمت رندر درخت است)
+    const depthMap = {};
+    calculatePositions(treeData, 0, 0, depthMap); 
+    
+    // 2. اعمال موقعیت‌ها و رسم
+    function applyPositions(nodeData, parentElement) {
+        const nodeEl = getNodeElement(nodeData.id);
+        if (nodeEl) {
+            // تنظیم موقعیت بر اساس مختصات محاسبه شده
+            nodeEl.style.left = `${nodeData.style.x - NODE_WIDTH / 2}px`;
+            nodeEl.style.top = `${nodeData.style.y - NODE_HEIGHT / 2}px`;
+            nodeEl.style.transform = `translate(-50%, -50%) scale(${scale})`; // اعمال مقیاس
+            nodeEl.style.transition = isDragging || isScaling ? 'none' : 'transform 0.5s ease, top 0.5s ease, left 0.5s ease';
+
+            // اگر فرزند دارد، خطوط را بکشیم
+            if (nodeData.children && nodeData.children.length > 0) {
+                // خط افقی بین فرزندان (در CSS مدیریت می‌شود، اینجا فقط باید مطمئن شویم کلاس‌ها درست هستند)
+                const childrenWrapper = nodeEl.querySelector('.children-wrapper');
+                if (childrenWrapper) {
+                     // تنظیم عرض wrapper برای هم‌تراز کردن خطوط
+                    const totalWidth = nodeData.children.length * NODE_WIDTH + (nodeData.children.length - 1) * HORIZONTAL_GAP;
+                    childrenWrapper.style.width = `${totalWidth}px`;
+                    childrenWrapper.style.transform = `translateX(calc(50% - ${totalWidth/2}px))`; // مرکز کردن کودکان نسبت به والد
+                }
+
+                // خط اتصال عمودی به والد
+                const connector = nodeEl.querySelector('.children-connector');
+                if (connector) {
+                    connector.style.left = `50%`;
+                    connector.style.transform = `translateX(-50%)`;
+                }
+
+                nodeData.children.forEach(child => {
+                    applyPositions(child, nodeEl);
+                });
+            }
+        }
+    }
+
+    // برای ریشه، یک کانتینر موقت نیاز است تا موقعیت ریشه تنظیم شود
+    const rootWrapper = document.createElement('div');
+    rootWrapper.id = 'root-wrapper';
+    rootWrapper.style.position = 'absolute';
+    rootWrapper.style.width = '100%';
+    rootWrapper.style.height = '100%';
+    treeContainer.appendChild(rootWrapper);
+    
+    renderTree(data, rootWrapper, treeData.style.x, treeData.style.y);
+    
+    // تنظیم موقعیت نهایی ریشه
+    const rootNodeEl = getNodeElement(data.id);
+    if (rootNodeEl) {
+        rootNodeEl.style.left = `${data.style.x}px`;
+        rootNodeEl.style.top = `${data.style.y}px`;
+        rootNodeEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+        rootNodeEl.style.transition = isDragging || isScaling ? 'none' : 'transform 0.5s ease, top 0.5s ease, left 0.5s ease';
+    }
+    
+    // اعمال موقعیت برای بقیه
+    if (data.children) {
+        data.children.forEach(child => applyPositions(child, rootNodeEl));
+    }
+}
+
+// ==========================================================
+// مدیریت بزرگنمایی و حرکت (Panning/Zooming)
+// ==========================================================
+
+function handleWheel(e) {
+    e.preventDefault();
+    
+    isScaling = true;
+    const zoomSpeed = 0.001;
+    const delta = e.deltaY * -zoomSpeed;
+    
+    // محاسبه نقطه محوری (Mouse Position)
+    const rect = treeContainer.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    
+    // محاسبه درصد حرکت قبلی
+    const prevScale = scale;
+    scale = Math.max(0.3, Math.min(3.0, scale + delta)); // محدودیت زوم بین 0.3 تا 3
+    
+    if (scale !== prevScale) {
+        // محاسبه جابجایی مورد نیاز برای ثابت نگه داشتن نقطه کلیک شده
+        const offsetX = (mouseX / prevScale) - (mouseX / scale);
+        const offsetY = (mouseY / prevScale) - (mouseY / scale);
+        
+        treeContainer.scrollLeft += offsetX * scale * 5; // ضریب برای تنظیم حساسیت حرکت
+        treeContainer.scrollTop += offsetY * scale * 5;
+    }
+
+    // اعمال مقیاس به تمام گره‌ها (با تاخیر برای جلوگیری از تداخل با حالت درگ)
+    setTimeout(() => {
+        applyScaleToAllNodes();
+        isScaling = false;
+    }, 50);
+}
+
+function applyScaleToAllNodes() {
+     document.querySelectorAll('.node').forEach(node => {
+        node.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    });
+}
+
+function handleMouseDown(e) {
+    if (e.button === 0 && !e.target.closest('.node') && !e.target.closest('.modal')) { // کلیک چپ و نه روی گره یا مودال
+        isDragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        treeContainer.style.cursor = 'grabbing';
+    }
+}
+
+function handleMouseMove(e) {
+    if (!isDragging) return;
+    e.preventDefault();
+    
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+
+    treeContainer.scrollLeft -= dx;
+    treeContainer.scrollTop -= dy;
+
+    lastX = e.clientX;
+    lastY = e.clientY;
+}
+
+function handleMouseUp() {
+    isDragging = false;
+    treeContainer.style.cursor = 'grab';
+}
+
+function handleNodeClick(nodeId) {
+    if (isDragging) return; // اگر در حال درگ کردن بودیم، کلیک را نادیده بگیر
+    
+    const nodeEl = getNodeElement(nodeId);
+    if (nodeEl && nodeEl.classList.contains('selected')) {
+        // اگر دوباره روی همان گره کلیک شد، مودال را باز کن
+        openModal(nodeId);
+    } else {
+        // حذف انتخاب از همه گره‌ها
+        document.querySelectorAll('.node').forEach(n => n.classList.remove('selected'));
+        // انتخاب گره جدید
+        nodeEl.classList.add('selected');
+    }
+}
+
+// ==========================================================
+// مدیریت حالت ادمین (فقط برای توسعه و ویرایش)
+// ==========================================================
+
+window.toggleAdminMode = function() {
+    isAdmin = !isAdmin;
+    if (isAdmin) {
+        window.location.search = ADMIN_MODE_KEY;
+    } else {
+        window.location.search = '';
+    }
+    window.location.reload(); // ریلود صفحه برای اعمال تغییرات
+}
+
+window.addNewNode = function() {
+    if (!isAdmin) return;
+    
+    const selectedNodeEl = document.querySelector('.node.selected');
+    if (!selectedNodeEl) {
+        alert("لطفاً ابتدا والد (شخصیت اصلی) را انتخاب کنید.");
+        return;
+    }
+
+    const parentId = selectedNodeEl.id.replace('node-', '');
+    const parentData = findNodeById(treeData, parentId);
+    
+    if (!parentData.children) parentData.children = [];
+    
+    const newId = 'temp_' + Date.now();
+    const newNode = {
+        id: newId,
+        name: "شخصیت جدید",
+        title: "ناشناخته",
+        era: "حال",
+        image: "https://via.placeholder.com/70/808080/FFFFFF?text=New",
+        info: "این شخصیت جدیداً اضافه شده است. لطفاً مشخصات آن را در حالت ادمین ویرایش کنید.",
+        children: []
+    };
+    
+    parentData.children.push(newNode);
+    
+    // بازسازی درخت برای اعمال موقعیت‌ها و نمایش عنصر جدید
+    drawTree(); 
+    
+    // انتخاب گره جدید برای ویرایش فوری
+    setTimeout(() => {
+        handleNodeClick(newId); // این کار مودال را باز می‌کند
+        const editButton = document.querySelector('#modalAdminActions button[onclick="editNodeDetails()"]');
+        if (editButton) editButton.click(); // کلیک روی دکمه ویرایش برای باز کردن فرم
+    }, 600);
+}
+
+window.editNodeDetails = function() {
+    const nodeId = document.getElementById('modalAdminActions').dataset.nodeId;
+    const nodeData = findNodeById(treeData, nodeId);
+    
+    if (!nodeData) return;
+
+    const modalBody = document.getElementById('modalBody');
+    modalBody.innerHTML = `
+        <form id="editForm">
+            <p><strong>نام:</strong> <input type="text" id="editName" value="${nodeData.name}" style="width: 90%; background: #333; color: white; border: 1px solid gold;"></p>
+            <p><strong>سمت:</strong> <input type="text" id="editTitle" value="${nodeData.title}" style="width: 90%; background: #333; color: white; border: 1px solid gold;"></p>
+            <p><strong>دوره:</strong> <input type="text" id="editEra" value="${nodeData.era}" style="width: 90%; background: #333; color: white; border: 1px solid gold;"></p>
+            <p><strong>لینک تصویر:</strong> <input type="url" id="editImage" value="${nodeData.image}" style="width: 90%; background: #333; color: white; border: 1px solid gold;"></p>
+            <p><strong>توضیحات:</strong> <textarea id="editInfo" rows="4" style="width: 90%; background: #333; color: white; border: 1px solid gold;">${nodeData.info}</textarea></p>
+            <button type="button" onclick="saveNodeChanges('${nodeId}')" style="padding: 10px; background: green; color: white; border: none; border-radius: 5px; cursor: pointer;">ذخیره تغییرات</button>
+        </form>
+    `;
+}
+
+window.saveNodeChanges = function(nodeId) {
+    const nodeData = findNodeById(treeData, nodeId);
+    if (!nodeData) return;
+
+    nodeData.name = document.getElementById('editName').value;
+    nodeData.title = document.getElementById('editTitle').value;
+    nodeData.era = document.getElementById('editEra').value;
+    nodeData.image = document.getElementById('editImage').value;
+    nodeData.info = document.getElementById('editInfo').value;
+
+    closeModal();
+    // بازسازی درخت برای اعمال تغییرات بصری (مانند تصویر و نام)
+    drawTree(); 
+}
+
+window.deleteNode = function() {
+    if (!confirm("آیا مطمئنید که می‌خواهید این شخصیت و تمامی فرزندانش را حذف کنید؟")) {
+        return;
+    }
+    
+    const nodeIdToDelete = document.getElementById('modalAdminActions').dataset.nodeId;
+    
+    function deleteRecursive(data, id) {
+        if (data.children) {
+            const initialLength = data.children.length;
+            data.children = data.children.filter(child => child.id !== id);
+            if (data.children.length < initialLength) return true; // حذف انجام شد
+
+            for (const child of data.children) {
+                if (deleteRecursive(child, id)) return true;
+            }
+        }
+        return false;
+    }
+
+    // اگر گره حذف شده، ریشه بود
+    if (treeData.id === nodeIdToDelete) {
+        alert("شما نمی‌توانید گره ریشه اصلی را حذف کنید.");
+        return;
+    }
+    
+    const wasDeleted = deleteRecursive(treeData, nodeIdToDelete);
+
+    if (wasDeleted) {
+        closeModal();
+        drawTree(); // بازسازی درخت
+    } else {
+        alert("خطا در یافتن و حذف گره.");
+    }
+}
+
+// ==========================================================
+// مقداردهی اولیه
+// ==========================================================
+
+function initialize() {
+    // تنظیم ابعاد اولیه کانتینر بر اساس محتوا
+    treeContainer.style.minWidth = `${(treeData.children.length) * HORIZONTAL_GAP + NODE_WIDTH}px`;
+    treeContainer.style.minHeight = `${VERTICAL_GAP * 3 + NODE_HEIGHT}px`; // حداقل ارتفاع برای 3 نسل
+
+    // رسم اولیه درخت
+    drawTree(); 
+
+    // فعال سازی کنترل‌های تعاملی
+    treeContainer.addEventListener('wheel', handleWheel, { passive: false });
+    treeContainer.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+
+    // کنترل‌های حالت ادمین
+    if (isAdmin) {
+        adminControls.style.display = 'block';
+        treeContainer.style.cursor = 'grab'; // تغییر حالت پیش‌فرض در حالت ادمین
+    }
+    
+    // پخش موسیقی پس‌زمینه
+    bgMusic.play().catch(error => {
+        console.log("پخش خودکار موسیقی مسدود شد. کاربر باید تعاملی انجام دهد.");
+        // در صورت مسدود شدن، یک دکمه برای پخش اضافه می‌کنیم
+        const playButton = document.createElement('button');
+        playButton.textContent = 'پخش موسیقی ویوالدی';
+        playButton.style.cssText = 'position: fixed; bottom: 10px; left: 10px; z-index: 1005; padding: 10px; background: gold; border: none; border-radius: 5px; cursor: pointer;';
+        playButton.onclick = () => {
+            bgMusic.play();
+            playButton.remove();
+        };
+        document.body.appendChild(playButton);
+    });
+}
+
+// اجرای اولیه پس از بارگذاری DOM
+document.addEventListener('DOMContentLoaded', initialize);
+
+// گوش دادن به تغییرات URL برای فعال/غیرفعال کردن ادمین در صورت نیاز مجدد
+window.onpopstate = function(event) {
+    if (window.location.search.includes(ADMIN_MODE_KEY) !== isAdmin) {
+        window.location.reload();
+    }
+}

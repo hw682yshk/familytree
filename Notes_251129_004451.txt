@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>شجره‌نامه سلطنتی تعاملی</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- برای فونت فارسی سلطنتی (اگر فونت خاصی مد نظر نیست، از فونت پیش‌فرض سیستم استفاده می‌شود) -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap');
+        body {
+            font-family: 'Vazirmatn', Tahoma, sans-serif;
+        }
+        .node-name {
+            font-family: 'Vazirmatn', Tahoma, sans-serif; /* اطمینان از نمایش فارسی */
+        }
+        /* استایل‌های کلی برای ظاهر سلطنتی */
+        body {
+            background-color: #1a0a1a; /* زمینه بسیار تیره مایل به بنفش/مشکی */
+            color: #e0e0e0;
+            overflow: hidden; /* جلوگیری از اسکرول اضافی */
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Audio Element for Background Music -->
+    <audio id="bgMusic" src="assets/vivaldi.mp3" loop autoplay preload="auto"></audio>
+
+    <!-- کنترل‌های ادمین (مخفی هستند مگر با ?admin=true فعال شوند) -->
+    <div id="adminControls" style="display: none; position: fixed; top: 10px; right: 10px; z-index: 1000; background: rgba(0, 0, 0, 0.7); padding: 10px; border-radius: 8px; border: 1px solid gold;">
+        <button onclick="addNewNode()">افزودن شخصیت</button>
+        <button onclick="toggleAdminMode()">خروج از حالت ادمین</button>
+        <p style="color: yellow;">حالت ادمین فعال است.</p>
+    </div>
+
+    <!-- محتوای اصلی درخت (نمایشگر) -->
+    <div id="treeContainer">
+        <!-- درخت اینجا توسط جاوااسکریپت رندر می‌شود -->
+    </div>
+
+    <!-- مودال (پنجره پاپ‌آپ) برای نمایش مشخصات و ویرایش -->
+    <div id="detailsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" onclick="closeModal()">&times;</span>
+            <h2 id="modalTitle">مشخصات شخصیت</h2>
+            <img id="modalImage" src="" alt="تصویر شخصیت" style="max-width: 200px; border-radius: 10px; border: 2px solid silver;">
+            <div id="modalBody">
+                <!-- جزئیات شخصیت اینجا قرار می‌گیرد -->
+            </div>
+            <div id="modalAdminActions" style="margin-top: 15px; display: none;">
+                <button onclick="editNodeDetails()">ویرایش مشخصات</button>
+                <button onclick="deleteNode()">حذف شخصیت</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
